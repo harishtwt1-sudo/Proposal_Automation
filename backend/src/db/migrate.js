@@ -13,8 +13,8 @@ async function migrate() {
       role TEXT NOT NULL DEFAULT 'sales',
       phone TEXT,
       is_active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Categories
@@ -38,8 +38,8 @@ async function migrate() {
       vat_trn TEXT,
       notes TEXT,
       created_by TEXT REFERENCES users(id),
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Products
@@ -59,8 +59,8 @@ async function migrate() {
       is_addon INTEGER DEFAULT 0,
       notes TEXT,
       is_active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Price Lists
@@ -75,7 +75,7 @@ async function migrate() {
       notes TEXT,
       version INTEGER DEFAULT 1,
       created_by TEXT REFERENCES users(id),
-      created_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Templates
@@ -91,8 +91,8 @@ async function migrate() {
       is_default INTEGER DEFAULT 0,
       is_favorite INTEGER DEFAULT 0,
       created_by TEXT REFERENCES users(id),
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Documents
@@ -106,7 +106,7 @@ async function migrate() {
       created_by TEXT REFERENCES users(id),
       prepared_by TEXT,
       salesperson_id TEXT REFERENCES users(id),
-      document_date TEXT DEFAULT (date('now')),
+      document_date TEXT DEFAULT CURRENT_DATE,
       validity_date TEXT,
       status TEXT DEFAULT 'draft',
       subtotal REAL DEFAULT 0,
@@ -121,8 +121,8 @@ async function migrate() {
       parent_document_id TEXT REFERENCES documents(id),
       approved_by TEXT REFERENCES users(id),
       approved_at TEXT,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Document Items
@@ -147,7 +147,7 @@ async function migrate() {
       action TEXT NOT NULL,
       comment TEXT,
       acted_by TEXT REFERENCES users(id),
-      created_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Audit Logs
@@ -159,7 +159,7 @@ async function migrate() {
       entity_id TEXT,
       details TEXT,
       ip_address TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Settings
@@ -168,7 +168,7 @@ async function migrate() {
       key TEXT UNIQUE NOT NULL,
       value TEXT,
       updated_by TEXT REFERENCES users(id),
-      updated_at TEXT DEFAULT (datetime('now'))
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
     // Indexes
@@ -181,13 +181,12 @@ async function migrate() {
     `CREATE INDEX IF NOT EXISTS idx_document_items_doc ON document_items(document_id)`,
     `CREATE INDEX IF NOT EXISTS idx_customers_company ON customers(company_name)`,
     `CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id)`,
-    `CREATE INDEX IF NOT EXISTS idx_price_lists_product ON price_lists(product_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_price_lists_product ON price_lists(product_id)`
   ];
 
   try {
-    const sqlite = db.pool;
     for (const sql of statements) {
-      sqlite.prepare(sql).run();
+      await db.query(sql);
     }
     console.log('✅ All tables created successfully');
   } catch (err) {
