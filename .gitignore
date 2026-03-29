@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+touchworld.db
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/pdfs/*
+!backend/pdfs/.gitkeep
