@@ -1,5 +1,5 @@
 # Use a lightweight Node.js image with Debian
-FROM node:18-bullseye-slim
+FROM node:20-bullseye-slim
 
 # Install dependencies required by Puppeteer
 RUN apt-get update \
