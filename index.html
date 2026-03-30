@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Clock</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin-top: 50px;
+        }
+        .clock {
+            font-size: 48px;
+            margin: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Digital Clock</h1>
+    <div class="clock" id="clock"></div>
+    <div>
+        <label for="timezone">Select Time Zone:</label>
+        <select id="timezone">
+            <option value="UTC">UTC</option>
+            <option value="America/New_York">EST</option>
+            <option value="Europe/London">GMT</option>
+            <option value="Asia/Kolkata">IST</option>
+            <option value="Australia/Sydney">AEDT</option>
+            <option value="Asia/Tokyo">JST</option>
+        </select>
+    </div>
+    <script>
+        function updateClock() {
+            const timezone = document.getElementById('timezone').value;
+            const options = { timeZone: timezone, hour: '2-digit', minute: '2-digit', second: '2-digit' };
+            const now = new Intl.DateTimeFormat('en-US', options).format(new Date());
+            document.getElementById('clock').textContent = now;
+        }
+        document.getElementById('timezone').addEventListener('change', updateClock);
+        setInterval(updateClock, 1000);
+        updateClock();
+    </script>
+</body>
+</html>
