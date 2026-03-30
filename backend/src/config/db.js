@@ -66,10 +66,10 @@ if (process.env.DATABASE_URL) {
       return '?';
     });
 
-    sql = sql.replace(/NOW\(\)/g, "datetime('now')");
-    sql = sql.replace(/CURRENT_DATE/g, "date('now')");
-    sql = sql.replace(/ILIKE/g, 'LIKE');
-    sql = sql.replace(/::text/g, '');
+    sql = sql.replace(/NOW\(\)/gi, "(datetime('now'))");
+    sql = sql.replace(/CURRENT_DATE/gi, "(date('now'))");
+    sql = sql.replace(/ILIKE/gi, 'LIKE');
+    sql = sql.replace(/::text/gi, '');
     sql = sql.replace(/INTERVAL\s+'(\d+)\s+days'/gi, "'$1 days'");
     sql = sql.replace(/date\('now'\)\s*\+\s*'(\d+)\s+days'/gi, "date('now', '+$1 days')");
 
