@@ -48,6 +48,7 @@ async function writeLog({ meta, to, cc, subject, html, attachmentNames, provider
 
 async function buildTransport(settings) {
   const provider = settings.email_provider;
+
   if (provider === 'smtp') {
     const nodemailer = require('nodemailer');
     if (!settings.email_smtp_host || !settings.email_smtp_port) {
@@ -69,6 +70,50 @@ async function buildTransport(settings) {
       }
     };
   }
+
+  if (provider === 'sendgrid') {
+    const sg = require('@sendgrid/mail');
+    if (!settings.email_sendgrid_api_key) throw new Error('SendGrid API key not set');
+    sg.setApiKey(settings.email_sendgrid_api_key);
+    return {
+      provider: 'sendgrid',
+      send: async (msg) => {
+        const [response] = await sg.send({
+          from: msg.from, to: msg.to, cc: msg.cc,
+          subject: msg.subject, html: msg.html, text: msg.text,
+          attachments: (msg.attachments || []).map(a => ({
+            content: Buffer.isBuffer(a.content) ? a.content.toString('base64') : a.content,
+            filename: a.filename,
+            type: a.contentType || 'application/octet-stream',
+            disposition: 'attachment'
+          }))
+        });
+        return response?.headers?.['x-message-id'] || null;
+      }
+    };
+  }
+
+  if (provider === 'resend') {
+    const { Resend } = require('resend');
+    if (!settings.email_resend_api_key) throw new Error('Resend API key not set');
+    const client = new Resend(settings.email_resend_api_key);
+    return {
+      provider: 'resend',
+      send: async (msg) => {
+        const { data, error } = await client.emails.send({
+          from: msg.from, to: msg.to, cc: msg.cc,
+          subject: msg.subject, html: msg.html, text: msg.text,
+          attachments: (msg.attachments || []).map(a => ({
+            filename: a.filename,
+            content: Buffer.isBuffer(a.content) ? a.content : Buffer.from(a.content)
+          }))
+        });
+        if (error) throw new Error(error.message || 'Resend failed');
+        return data?.id || null;
+      }
+    };
+  }
+
   throw new Error(`Unsupported email provider: ${provider || '(unset)'}`);
 }
 

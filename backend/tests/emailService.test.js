@@ -98,3 +98,54 @@ describe('emailService.sendEmail — error paths', () => {
     expect(logCalls[0][1][9]).toBe('failed');
   });
 });
+
+describe('emailService.sendEmail — SendGrid', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    db.query.mockReset();
+  });
+
+  test('sends via sendgrid when provider is sendgrid', async () => {
+    const sendMock = jest.fn(async () => [{ headers: { 'x-message-id': 'sg-1' } }]);
+    jest.doMock('@sendgrid/mail', () => ({
+      setApiKey: jest.fn(),
+      send: sendMock
+    }));
+    mockSettings({
+      email_provider: 'sendgrid',
+      email_from_address: 'a@b.com',
+      email_sendgrid_api_key: 'SG.xxx'
+    });
+    const emailService = require('../src/services/emailService');
+    const r = await emailService.sendEmail({
+      to: 'x@y.com', subject: 's', html: '<p/>', meta: { category: 'test' }
+    });
+    expect(r.success).toBe(true);
+    expect(sendMock).toHaveBeenCalled();
+  });
+});
+
+describe('emailService.sendEmail — Resend', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    db.query.mockReset();
+  });
+
+  test('sends via resend when provider is resend', async () => {
+    const sendMock = jest.fn(async () => ({ data: { id: 'res-1' }, error: null }));
+    jest.doMock('resend', () => ({
+      Resend: jest.fn().mockImplementation(() => ({ emails: { send: sendMock } }))
+    }));
+    mockSettings({
+      email_provider: 'resend',
+      email_from_address: 'a@b.com',
+      email_resend_api_key: 're_xxx'
+    });
+    const emailService = require('../src/services/emailService');
+    const r = await emailService.sendEmail({
+      to: 'x@y.com', subject: 's', html: '<p/>', meta: { category: 'test' }
+    });
+    expect(r.success).toBe(true);
+    expect(r.messageId).toBe('res-1');
+  });
+});
