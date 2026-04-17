@@ -49,3 +49,52 @@ describe('emailService.sendEmail — SMTP happy path', () => {
     expect(result.messageId).toBe('mock-msg-1');
   });
 });
+
+describe('emailService.sendEmail — error paths', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    db.query.mockReset();
+  });
+
+  test('returns friendly error when provider not configured', async () => {
+    mockSettings({});
+    const emailService = require('../src/services/emailService');
+    const r = await emailService.sendEmail({
+      to: 'x@y.com', subject: 's', html: '<p/>', meta: { category: 'test' }
+    });
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/not configured/i);
+  });
+
+  test('returns friendly error when from address missing', async () => {
+    mockSettings({ email_provider: 'smtp' });
+    const emailService = require('../src/services/emailService');
+    const r = await emailService.sendEmail({
+      to: 'x@y.com', subject: 's', html: '<p/>', meta: { category: 'test' }
+    });
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/not configured/i);
+  });
+
+  test('records failed send when transport.send throws', async () => {
+    jest.resetModules();
+    jest.doMock('nodemailer', () => ({
+      createTransport: () => ({ sendMail: async () => { throw new Error('boom'); } })
+    }));
+    mockSettings({
+      email_provider: 'smtp',
+      email_from_address: 'a@b.com',
+      email_smtp_host: 'h', email_smtp_port: '25'
+    });
+    const emailService = require('../src/services/emailService');
+    const r = await emailService.sendEmail({
+      to: 'x@y.com', subject: 's', html: '<p/>', meta: { category: 'test' }
+    });
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/boom/);
+
+    const logCalls = db.query.mock.calls.filter(c => /INSERT INTO email_log/i.test(c[0]));
+    expect(logCalls.length).toBe(1);
+    expect(logCalls[0][1][9]).toBe('failed');
+  });
+});
