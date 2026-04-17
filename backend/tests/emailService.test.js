@@ -1,6 +1,6 @@
-jest.mock('../src/config/db', () => ({
-  query: jest.fn()
-}));
+const mockDb = { query: jest.fn() };
+
+jest.mock('../src/config/db', () => mockDb);
 
 jest.mock('nodemailer', () => ({
   createTransport: jest.fn(() => ({
