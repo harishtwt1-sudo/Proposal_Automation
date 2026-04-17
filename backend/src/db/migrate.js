@@ -17,6 +17,18 @@ async function migrate() {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
+    // Employees
+    `CREATE TABLE IF NOT EXISTS employees (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      designation TEXT,
+      mobile TEXT,
+      email TEXT,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`,
+
     // Categories
     `CREATE TABLE IF NOT EXISTS categories (
       id TEXT PRIMARY KEY,
@@ -171,6 +183,24 @@ async function migrate() {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
 
+    // Email Log
+    `CREATE TABLE IF NOT EXISTS email_log (
+      id TEXT PRIMARY KEY,
+      document_id TEXT REFERENCES documents(id) ON DELETE CASCADE,
+      user_id TEXT REFERENCES users(id),
+      to_address TEXT NOT NULL,
+      cc_address TEXT,
+      subject TEXT,
+      body_preview TEXT,
+      attachment_names TEXT,
+      provider TEXT,
+      status TEXT NOT NULL,
+      error_message TEXT,
+      message_id TEXT,
+      category TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+
     // Indexes
     `CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id)`,
     `CREATE INDEX IF NOT EXISTS idx_products_code ON products(product_code)`,
@@ -181,12 +211,19 @@ async function migrate() {
     `CREATE INDEX IF NOT EXISTS idx_document_items_doc ON document_items(document_id)`,
     `CREATE INDEX IF NOT EXISTS idx_customers_company ON customers(company_name)`,
     `CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id)`,
-    `CREATE INDEX IF NOT EXISTS idx_price_lists_product ON price_lists(product_id)`
+    `CREATE INDEX IF NOT EXISTS idx_price_lists_product ON price_lists(product_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_email_log_document ON email_log(document_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_email_log_created ON email_log(created_at DESC)`
   ];
 
   try {
     for (const sql of statements) {
-      await db.query(sql);
+      try {
+        await db.query(sql);
+      } catch (e) {
+        console.error('Failed SQL:', sql);
+        throw e;
+      }
     }
     console.log('✅ All tables created successfully');
   } catch (err) {
