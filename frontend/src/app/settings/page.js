@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import EmailSettings from './EmailSettings';
 import { apiGet, apiPut } from '@/lib/api';
 import toast from 'react-hot-toast';
 import { Save } from 'lucide-react';
@@ -75,6 +76,8 @@ export default function SettingsPage() {
             ))}
           </div>
         </div>
+
+        <EmailSettings />
 
         <div className="card">
           <div className="card-header"><h3>Integrations</h3></div>
