@@ -15,7 +15,6 @@ const request = require('supertest');
 const emailService = require('../src/services/emailService');
 
 function loadApp() {
-  jest.resetModules();
   return require('../src/app');
 }
 
