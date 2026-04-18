@@ -6,6 +6,27 @@ const validate = require('../middleware/validate');
 const { generateDocNumber } = require('../utils/docNumber');
 const { calcLineTotal, calcVat, calcDocumentTotals } = require('../utils/calculations');
 const pdfService = require('../services/pdfService');
+const emailService = require('../services/emailService');
+const { approvalRequestEmail } = require('../services/emailTemplates');
+
+async function notifyApprovers({ documentId, documentNumber, preparedBy, grandTotal }) {
+  try {
+    const res = await db.query(
+      `SELECT email FROM users WHERE role IN ('admin', 'manager') AND is_active = 1 AND email IS NOT NULL`
+    );
+    const recipients = res.rows.map(r => r.email).filter(Boolean);
+    if (recipients.length === 0) return;
+    const appUrl = process.env.APP_URL ? `${process.env.APP_URL}/documents/${documentId}` : null;
+    const { subject, html } = approvalRequestEmail({ documentNumber, preparedBy, grandTotal, appUrl });
+    await emailService.sendEmail({
+      to: recipients,
+      subject, html,
+      meta: { documentId, category: 'approval' }
+    });
+  } catch (e) {
+    console.error('notifyApprovers failed:', e.message);
+  }
+}
 
 // GET /api/v1/documents?type=&status=&search=&page=&limit=
 router.get('/', auth, async (req, res, next) => {
@@ -119,6 +140,15 @@ router.post('/', auth, documentValidator, validate, async (req, res, next) => {
 
     const docId = result.rows[0].id;
 
+    if (status === 'approval_required') {
+      notifyApprovers({
+        documentId: docId,
+        documentNumber: document_number,
+        preparedBy: prepared_by || req.user.name,
+        grandTotal: totals.grand_total
+      });
+    }
+
     // Insert items
     if (items && items.length > 0) {
       for (let i = 0; i < items.length; i++) {
@@ -155,6 +185,12 @@ router.put('/:id', auth, async (req, res, next) => {
         status = 'approval_required';
         const { sendAdminApprovalRequest } = require('../services/telegramBot');
         sendAdminApprovalRequest(null, reference_number || 'Update', prepared_by || req.user.name, totals.grand_total, 0);
+        notifyApprovers({
+          documentId: req.params.id,
+          documentNumber: reference_number || 'Update',
+          preparedBy: prepared_by || req.user.name,
+          grandTotal: totals.grand_total
+        });
       }
     }
 
