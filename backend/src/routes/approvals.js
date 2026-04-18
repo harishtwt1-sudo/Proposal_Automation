@@ -2,6 +2,34 @@ const router = require('express').Router();
 const db = require('../config/db');
 const auth = require('../middleware/auth');
 const roles = require('../middleware/roles');
+const emailService = require('../services/emailService');
+const { approvalDecisionEmail } = require('../services/emailTemplates');
+
+async function notifyCreatorDecision({ documentId, decision, approverName, comment }) {
+  try {
+    const res = await db.query(
+      `SELECT d.document_number, u.email AS creator_email
+       FROM documents d
+       LEFT JOIN users u ON u.id = d.created_by
+       WHERE d.id = $1`,
+      [documentId]
+    );
+    const row = res.rows[0];
+    if (!row || !row.creator_email) return;
+    const appUrl = process.env.APP_URL ? `${process.env.APP_URL}/documents/${documentId}` : null;
+    const { subject, html } = approvalDecisionEmail({
+      documentNumber: row.document_number,
+      decision, approverName, comment, appUrl
+    });
+    await emailService.sendEmail({
+      to: row.creator_email,
+      subject, html,
+      meta: { documentId, category: 'approval' }
+    });
+  } catch (e) {
+    console.error('notifyCreatorDecision failed:', e.message);
+  }
+}
 
 // GET /api/v1/approvals - pending approvals
 router.get('/', auth, async (req, res, next) => {
@@ -31,6 +59,12 @@ router.post('/:documentId/approve', auth, roles('admin', 'manager'), async (req,
        VALUES (gen_random_uuid(), $1, 'approved', $2, $3, NOW())`,
       [req.params.documentId, comment, req.user.id]
     );
+    notifyCreatorDecision({
+      documentId: req.params.documentId,
+      decision: 'approved',
+      approverName: req.user.name,
+      comment
+    });
     res.json({ message: 'Document approved' });
   } catch (err) { next(err); }
 });
@@ -48,6 +82,12 @@ router.post('/:documentId/reject', auth, roles('admin', 'manager'), async (req, 
        VALUES (gen_random_uuid(), $1, 'rejected', $2, $3, NOW())`,
       [req.params.documentId, comment, req.user.id]
     );
+    notifyCreatorDecision({
+      documentId: req.params.documentId,
+      decision: 'rejected',
+      approverName: req.user.name,
+      comment
+    });
     res.json({ message: 'Document rejected' });
   } catch (err) { next(err); }
 });
