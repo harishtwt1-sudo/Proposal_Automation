@@ -3,9 +3,11 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import toast from 'react-hot-toast';
-import { Download, Send, RefreshCw, Edit2, ArrowLeft, Save, X, Plus, Trash2, Eye, Code, Search } from 'lucide-react';
+import { Download, Send, RefreshCw, Edit2, ArrowLeft, Save, X, Plus, Trash2, Eye, Code, Search, Mail } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import 'react-quill-new/dist/quill.snow.css';
+import SendEmailModal from './SendEmailModal';
+import EmailHistory from './EmailHistory';
 
 const ReactQuill = dynamic(() => import('react-quill-new'), { ssr: false });
 
@@ -73,6 +75,7 @@ export default function DocumentViewPage() {
   const router = useRouter();
   const [doc, setDoc] = useState(null);
   const [products, setProducts] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [settings, setSettings] = useState({});
   const [prodSearch, setProdSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -89,6 +92,8 @@ export default function DocumentViewPage() {
   const [customHeading, setCustomHeading] = useState('');
   const [editItems, setEditItems] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailRefreshKey, setEmailRefreshKey] = useState(0);
 
   const sectionRefs = useRef({});
   const previewRef = useRef(null);
@@ -97,11 +102,13 @@ export default function DocumentViewPage() {
     Promise.all([
       apiGet(`/documents/${id}`),
       apiGet('/products?limit=200&active=true'),
-      apiGet('/settings')
-    ]).then(([d, p, s]) => {
+      apiGet('/settings'),
+      apiGet('/employees')
+    ]).then(([d, p, s, e]) => {
       setDoc(d);
       setProducts(p.data || []);
       setSettings(s || {});
+      setEmployees(e || []);
       const secs = Array.isArray(d.sections) ? d.sections : (typeof d.sections === 'string' ? JSON.parse(d.sections || '[]') : []);
       setEditSections(secs);
       setEditTerms(d.terms || '');
@@ -296,6 +303,7 @@ export default function DocumentViewPage() {
           <button className="btn btn-primary" onClick={generatePdf} disabled={genPdf}>
             <Download size={16} /> {genPdf ? 'Generating...' : 'Generate PDF'}
           </button>
+          <button className="btn btn-secondary" onClick={() => setEmailOpen(true)}><Mail size={16} /> Send Email</button>
           {doc.status !== 'sent' && <button className="btn btn-success" onClick={markSent}><Send size={16} /> Mark Sent</button>}
           {['sent', 'won', 'approved'].includes(doc.status) && (
             <button className="btn btn-secondary" onClick={createRenewal}><RefreshCw size={16} /> Renew</button>
@@ -503,7 +511,12 @@ export default function DocumentViewPage() {
                 <div className="card-body" style={{ fontSize: 14 }}>
                   {editing ? (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                      <div className="form-group"><label style={{ fontSize: 12 }}>Prepared By</label><input className="form-control" value={editPreparedBy} onChange={e => setEditPreparedBy(e.target.value)} /></div>
+                      <div className="form-group"><label style={{ fontSize: 12 }}>Prepared By</label>
+                        <select className="form-control" value={editPreparedBy} onChange={e => setEditPreparedBy(e.target.value)}>
+                          <option value="">Select Employee</option>
+                          {employees.map(emp => <option key={emp.id} value={emp.name}>{emp.name}</option>)}
+                        </select>
+                      </div>
                       <div className="form-group"><label style={{ fontSize: 12 }}>Reference</label><input className="form-control" value={editReference} onChange={e => setEditReference(e.target.value)} /></div>
                     </div>
                   ) : (
@@ -697,7 +710,15 @@ export default function DocumentViewPage() {
             </div>
           </>
         )}
+        <EmailHistory documentId={doc?.id} refreshKey={emailRefreshKey} />
       </div>
+      <SendEmailModal
+        open={emailOpen}
+        onClose={() => setEmailOpen(false)}
+        document={doc}
+        customer={{ email: doc?.customer_email, contact_person: doc?.contact_person }}
+        onSent={() => setEmailRefreshKey(k => k + 1)}
+      />
     </>
   );
 }
