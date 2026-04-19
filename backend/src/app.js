@@ -16,6 +16,8 @@ const documentRoutes = require('./routes/documents');
 const approvalRoutes = require('./routes/approvals');
 const reportRoutes = require('./routes/reports');
 const settingsRoutes = require('./routes/settings');
+const employeeRoutes = require('./routes/employees');
+const emailRoutes = require('./routes/email');
 
 const app = express();
 
@@ -46,6 +48,8 @@ app.use('/api/v1/documents', documentRoutes);
 app.use('/api/v1/approvals', approvalRoutes);
 app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/settings', settingsRoutes);
+app.use('/api/v1/employees', employeeRoutes);
+app.use('/api/v1/email', emailRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));

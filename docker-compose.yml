@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: touchworld_backend
+    ports:
+      - "5000:5000"
+    volumes:
+      # Persist SQLite database and generated PDFs on the host
+      - ./backend/touchworld.db:/app/touchworld.db
+      - ./backend/touchworld.db-wal:/app/touchworld.db-wal
+      - ./backend/touchworld.db-shm:/app/touchworld.db-shm
+      - backend_pdfs:/app/pdfs
+      - backend_uploads:/app/uploads
+    environment:
+      - NODE_ENV=production
+      - FRONTEND_URL=http://localhost:3000
+      - PORT=5000
+      - JWT_SECRET=${JWT_SECRET:-touchworld-jwt-secret-change-in-production}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+    networks:
+      - touchworld
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1
+    container_name: touchworld_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - touchworld
+
+volumes:
+  backend_pdfs:
+  backend_uploads:
+
+networks:
+  touchworld:
+    driver: bridge

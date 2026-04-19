@@ -12,10 +12,12 @@ export default function Dashboard() {
   const router = useRouter();
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
-  const user = getUser();
+  const [user, setUserLocal] = useState(null);
 
   useEffect(() => {
-    if (!user) { router.push('/login'); return; }
+    const u = getUser();
+    if (!u) { router.push('/login'); return; }
+    setUserLocal(u);
     apiGet('/reports/summary')
       .then(setSummary)
       .catch(err => console.error(err))
