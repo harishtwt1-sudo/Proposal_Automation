@@ -4,6 +4,7 @@ const auth = require('../middleware/auth');
 const roles = require('../middleware/roles');
 const emailService = require('../services/emailService');
 const { approvalDecisionEmail } = require('../services/emailTemplates');
+const { getOwnershipFilter } = require('../middleware/ownership');
 
 async function notifyCreatorDecision({ documentId, decision, approverName, comment }) {
   try {
@@ -34,14 +35,22 @@ async function notifyCreatorDecision({ documentId, decision, approverName, comme
 // GET /api/v1/approvals - pending approvals
 router.get('/', auth, async (req, res, next) => {
   try {
+    const ownFilter = getOwnershipFilter(req.user, 'd');
+    let where = "WHERE d.status = 'approval_required'";
+    const params = [];
+    if (ownFilter.sql) {
+      params.push(ownFilter.param);
+      where += ` AND ${ownFilter.sql}1`;
+    }
+
     const result = await db.query(`
       SELECT d.*, c.company_name, c.contact_person, u.name as salesperson_name
       FROM documents d
       LEFT JOIN customers c ON d.customer_id = c.id
       LEFT JOIN users u ON d.salesperson_id = u.id
-      WHERE d.status = 'approval_required'
+      ${where}
       ORDER BY d.created_at DESC
-    `);
+    `, params);
     res.json(result.rows);
   } catch (err) { next(err); }
 });

@@ -22,6 +22,8 @@ export default function QuickQuotePage() {
   const [terms, setTerms] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('');
   const [validityDays, setValidityDays] = useState(30);
+  const [preparedBy, setPreparedBy] = useState('');
+  const [employees, setEmployees] = useState([]);
   const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [newCustForm, setNewCustForm] = useState({ company_name: '', contact_person: '', mobile: '', email: '' });
 
@@ -30,10 +32,12 @@ export default function QuickQuotePage() {
       apiGet('/templates'),
       apiGet('/products?limit=200&active=true'),
       apiGet('/customers?limit=100'),
-    ]).then(([t, p, c]) => {
+      apiGet('/employees'),
+    ]).then(([t, p, c, e]) => {
       setTemplates(t || []);
       setProducts(p.data || []);
       setCustomers(c.data || []);
+      setEmployees(e || []);
     }).catch(err => toast.error(err.message));
   }, []);
 
@@ -111,6 +115,7 @@ export default function QuickQuotePage() {
         template_id: selectedTemplate?.id,
         document_date: today.toISOString().split('T')[0],
         validity_date: validity.toISOString().split('T')[0],
+        prepared_by: preparedBy,
         terms, payment_terms: paymentTerms, items,
         notes: JSON.stringify({ heading: selectedTemplate?.pdf_title || (selectedTemplate?.document_type === 'quotation' ? 'QUOTATION' : 'PROPOSAL') })
       });
@@ -283,6 +288,13 @@ export default function QuickQuotePage() {
           <div className="card">
             <div className="card-header"><h3>Step 4: Review & Create</h3></div>
             <div className="card-body">
+              <div style={{ marginBottom: 20, maxWidth: 300 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 6 }}>Prepared By</label>
+                <select className="form-control" value={preparedBy} onChange={e => setPreparedBy(e.target.value)}>
+                  <option value="">Select Employee</option>
+                  {employees.map(emp => <option key={emp.id} value={emp.name}>{emp.name}</option>)}
+                </select>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
                 <div>
                   <h4 style={{ marginBottom: 8, color: '#64748b', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 }}>Customer</h4>

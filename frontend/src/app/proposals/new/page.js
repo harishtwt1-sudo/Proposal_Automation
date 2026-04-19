@@ -89,6 +89,7 @@ export default function FullProposalPage() {
   const [templates, setTemplates] = useState([]);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [custSearch, setCustSearch] = useState('');
   const [prodSearch, setProdSearch] = useState('');
   const [loading, setLoading] = useState(false);
@@ -113,10 +114,12 @@ export default function FullProposalPage() {
       apiGet('/templates?type=proposal'),
       apiGet('/products?limit=200&active=true'),
       apiGet('/customers?limit=100'),
-    ]).then(([t, p, c]) => {
+      apiGet('/employees'),
+    ]).then(([t, p, c, e]) => {
       setTemplates(t || []);
       setProducts(p.data || []);
       setCustomers(c.data || []);
+      setEmployees(e || []);
     });
   }, []);
 
@@ -401,9 +404,14 @@ export default function FullProposalPage() {
             <div className="card" style={{ marginBottom: 20 }}>
               <div className="card-body">
                 <div className="form-row">
-                  <div className="form-group"><label>Prepared By</label><input className="form-control" value={preparedBy} onChange={e => setPreparedBy(e.target.value)} placeholder="Your name" /></div>
+                  <div className="form-group"><label>Prepared By</label>
+                    <select className="form-control" value={preparedBy} onChange={e => setPreparedBy(e.target.value)}>
+                      <option value="">Select Employee</option>
+                      {employees.map(emp => <option key={emp.id} value={emp.name}>{emp.name}</option>)}
+                    </select>
+                  </div>
                   <div className="form-group"><label>Reference</label><input className="form-control" value={reference} onChange={e => setReference(e.target.value)} placeholder="e.g., RFP-2026-001" /></div>
-                  <div className="form-group"><label>Validity (days)</label><input className="form-control" type="number" value={validityDays} onChange={e => setValidityDays(parseInt(e.target.value))} /></div>
+                  <div className="form-group"><label>Validity (days)</label><input className="form-control" type="number" value={validityDays ?? ''} onChange={e => setValidityDays(e.target.value === '' ? '' : parseInt(e.target.value))} /></div>
                 </div>
               </div>
             </div>

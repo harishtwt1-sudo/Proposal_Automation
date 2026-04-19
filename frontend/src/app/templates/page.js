@@ -302,7 +302,7 @@ export default function TemplatesPage() {
                       <div className="form-group"><label>Category</label><input className="form-control" value={form.category} onChange={e => setForm({...form, category: e.target.value})} placeholder="e.g., GPS Tracking, Dash Cameras" /></div>
                     </div>
                     <div className="form-row">
-                      <div className="form-group"><label>Validity (days)</label><input className="form-control" type="number" value={form.default_validity_days} onChange={e => setForm({...form, default_validity_days: parseInt(e.target.value)})} /></div>
+                      <div className="form-group"><label>Validity (days)</label><input className="form-control" type="number" value={form.default_validity_days ?? ''} onChange={e => setForm({...form, default_validity_days: e.target.value === '' ? '' : parseInt(e.target.value)})} /></div>
                     </div>
                     <div style={{ display: 'flex', gap: 20, marginTop: 8 }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

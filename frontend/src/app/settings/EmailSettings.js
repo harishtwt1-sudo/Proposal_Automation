@@ -32,7 +32,7 @@ export default function EmailSettings() {
 
   useEffect(() => {
     (async () => {
-      const res = await fetch(`${api}/api/v1/settings`, { headers: { Authorization: `Bearer ${token()}` } });
+      const res = await fetch(`${api}/settings`, { headers: { Authorization: `Bearer ${token()}` } });
       const data = await res.json();
       setValues(v => ({ ...v, ...data }));
     })();
@@ -47,7 +47,7 @@ export default function EmailSettings() {
       const keysToSave = ['email_provider', 'email_from_name', 'email_from_address', ...FIELDS_BY_PROVIDER[provider]];
       const payload = {};
       keysToSave.forEach(k => { payload[k] = values[k] ?? ''; });
-      const res = await fetch(`${api}/api/v1/settings`, {
+      const res = await fetch(`${api}/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
         body: JSON.stringify(payload)
@@ -60,7 +60,7 @@ export default function EmailSettings() {
 
   async function sendTest() {
     setStatus('Sending test…');
-    const res = await fetch(`${api}/api/v1/email/test`, {
+    const res = await fetch(`${api}/email/test`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
       body: JSON.stringify({ to: testTo })

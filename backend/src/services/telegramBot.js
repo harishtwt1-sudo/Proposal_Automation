@@ -16,6 +16,7 @@ const STATES = {
   NEW_CUST_PERSON: 'NEW_CUST_PERSON',
   NEW_CUST_MOBILE: 'NEW_CUST_MOBILE',
   ENTER_QTY: 'ENTER_QTY',
+  SELECT_PREPARED_BY: 'SELECT_PREPARED_BY',
 };
 
 async function initTelegramBot() {
@@ -98,8 +99,8 @@ async function initTelegramBot() {
         try {
           // Insert Customer
           const insRes = await db.query(
-            `INSERT INTO customers (id, company_name, contact_person, mobile, is_active, created_at, updated_at)
-             VALUES (gen_random_uuid(), $1, $2, $3, 1, NOW(), NOW()) RETURNING id`,
+            `INSERT INTO customers (id, company_name, contact_person, mobile, created_at, updated_at)
+             VALUES (gen_random_uuid(), $1, $2, $3, NOW(), NOW()) RETURNING id`,
              [state.msgContext.tempCompanyName, state.msgContext.tempContact, mobile]
           );
           
@@ -221,9 +222,31 @@ async function initTelegramBot() {
       }
 
       else if (data === 'AGAIN_NO') {
-        bot.editMessageText('⏳ Generating your PDF Document...', { chat_id: chatId, message_id: query.message.message_id });
-        await generateAndSendDocument(chatId, state);
-        delete userStates[chatId];
+        const empRes = await db.query('SELECT id, name FROM employees WHERE is_active = 1 ORDER BY name');
+        let keyboard = [];
+        if (empRes.rows.length > 0) {
+            keyboard = empRes.rows.map(e => ([{ text: e.name, callback_data: `EMP_${e.id}` }]));
+        }
+        keyboard.push([{ text: 'Skip / Leave Blank', callback_data: 'EMP_SKIP' }]);
+        
+        state.step = STATES.SELECT_PREPARED_BY;
+        bot.editMessageText('👤 Who is preparing this document?', {
+            chat_id: chatId, message_id: query.message.message_id, reply_markup: { inline_keyboard: keyboard }
+        });
+      }
+
+      else if (data.startsWith('EMP_')) {
+          if (data === 'EMP_SKIP') {
+              state.doc.prepared_by = '';
+          } else {
+              const empId = data.replace('EMP_', '');
+              const empRes = await db.query('SELECT name FROM employees WHERE id = $1', [empId]);
+              state.doc.prepared_by = empRes.rows.length > 0 ? empRes.rows[0].name : '';
+          }
+          
+          bot.editMessageText('⏳ Generating your PDF Document...', { chat_id: chatId, message_id: query.message.message_id });
+          await generateAndSendDocument(chatId, state);
+          delete userStates[chatId];
       }
 
       bot.answerCallbackQuery(query.id).catch(e => console.error('Silent answer discard:', e.message));
@@ -261,7 +284,7 @@ async function generateAndSendDocument(chatId, state) {
        subtotal, vat_total, grand_total, renewal_total, terms, payment_terms, sections, notes, created_at, updated_at)
        VALUES (gen_random_uuid(), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, NOW(), NOW()) RETURNING id`,
        [document_number, tpl.document_type || 'quotation', doc.customer_id, doc.template_id,
-        user.id || 'system', user.name || 'Telegram Bot', user.id || null, today.toISOString().split('T')[0], validityDate.toISOString().split('T')[0],
+        user.id || 'system', doc.prepared_by || user.name || 'Telegram Bot', user.id || null, today.toISOString().split('T')[0], validityDate.toISOString().split('T')[0],
         'draft', totals.subtotal, totals.vat_total, totals.grand_total, totals.renewal_total,
         tpl.default_terms || '', tpl.default_payment_terms || '', tpl.sections || '[]', notesJson]
     );
@@ -283,77 +306,34 @@ async function generateAndSendDocument(chatId, state) {
     const custRes = await db.query('SELECT * FROM customers WHERE id = $1', [doc.customer_id]);
     const cust = custRes.rows[0];
 
-    // 3. Generate HTML Payload natively in the Bot
-    const htmlBody = `
-      <div style="background: #fff; padding: 10px 5px; color: #333; font-family: 'Inter', sans-serif;">
-        <h1 style="color: #1a56db; font-size: 24px;">${tpl.pdf_title || 'QUOTATION'}</h1>
-        
-        <table style="width: 100%; margin-top: 12px; font-size: 13px;">
-          <tr>
-            <td><strong>Doc No:</strong> ${document_number}</td>
-            <td><strong>Date:</strong> ${today.toLocaleDateString('en-GB')}</td>
-          </tr>
-        </table>
-      
-        <div style="background: #f0f7ff; padding: 14px; margin-top: 14px; border: 1px solid #bfdbfe; border-radius: 8px;">
-          <div style="font-size: 10px; font-weight: 700; color: #1a56db;">BILL TO</div>
-          <strong style="font-size: 14px;">${cust.company_name}</strong>
-          <div style="font-size: 12px; color: #555; margin-top: 4px;">${cust.contact_person} | ${cust.mobile || ''}</div>
-        </div>
-      
-        <div style="margin-top: 24px;">
-          ${(function renderSections() {
-             try {
-               const secs = JSON.parse(tpl.sections || '[]');
-               return secs.map(s => `
-                 <div style="margin-top: 24px;">
-                   <h3 style="color: #1a56db; font-size: 15px;">${s.title}</h3>
-                   <div class="quill-content" style="font-size: 13px; line-height: 1.6;">${s.content}</div>
-                 </div>`).join('');
-             } catch(e) { return ''; }
-          })()}
-        </div>
-      
-        <div style="margin-top: 24px;">
-          <h3 style="color: #1a56db; font-size: 15px;">Items & Investment</h3>
-          <table style="width: 100%; font-size: 12px; border-collapse: collapse;">
-            <thead>
-              <tr style="background: #0f172a; color: #fff;">
-                <th style="padding: 8px 10px; text-align: left;">Product</th>
-                <th style="padding: 8px 10px; text-align: center;">Qty</th>
-                <th style="padding: 8px 10px; text-align: right;">Unit Price</th>
-                <th style="padding: 8px 10px; text-align: right;">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${doc.items.map(i => `
-                <tr style="border-bottom: 1px solid #f1f5f9;">
-                  <td style="padding: 8px 10px;"><strong>${i.product_name}</strong></td>
-                  <td style="padding: 8px 10px; text-align: center;">${i.quantity}</td>
-                  <td style="padding: 8px 10px; text-align: right;">${Number(i.unit_price).toFixed(2)}</td>
-                  <td style="padding: 8px 10px; text-align: right;"><strong>${Number(i.quantity * i.unit_price).toFixed(2)}</strong></td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          
-          <div style="display: flex; justify-content: flex-end; margin-top: 12px;">
-            <div style="min-width: 200px; text-align: right;">
-              <div style="font-size: 13px; margin-bottom: 4px;">Subtotal: AED ${totals.subtotal}</div>
-              <div style="font-size: 13px; margin-bottom: 4px;">VAT (5%): AED ${totals.vat_total}</div>
-              <div style="border-top: 2px solid #1a56db; padding-top: 6px; font-size: 16px; font-weight: 700; color: #1a56db;">
-                TOTAL: AED ${totals.grand_total}
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        ${tpl.default_terms ? `
-        <div style="margin-top: 24px;">
-          <h3 style="color: #1a56db; font-size: 14px;">Terms & Conditions</h3>
-          <div class="quill-content" style="font-size: 11px;">${tpl.default_terms}</div>
-        </div>` : ''}
-      </div>`;
+    // Fetch global settings
+    const settingsRes = await db.query('SELECT key, value FROM settings');
+    const settings = {};
+    settingsRes.rows.forEach(r => { settings[r.key] = r.value; });
+
+    // Build Doc object representing full state for HTML generator
+    const dbDoc = {
+      id: docId,
+      document_number,
+      type: tpl.document_type || 'quotation',
+      document_date: today.toISOString(),
+      validity_date: validityDate.toISOString(),
+      prepared_by: doc.prepared_by || user.name || 'Telegram Bot',
+      salesperson_name: user.name || '',
+      sections: tpl.sections || '[]',
+      terms: tpl.default_terms || '',
+      payment_terms: tpl.default_payment_terms || '',
+      notes: notesJson
+    };
+
+    const { generateDocumentHtml } = require('../utils/documentHtml');
+    const htmlBody = generateDocumentHtml({
+        doc: dbDoc,
+        items: doc.items,
+        customer: cust,
+        settings,
+        totals
+    });
 
     // 4. Generate PDF via HTML Engine
     const pdfUrl = await pdfService.generatePdfFromHtml(htmlBody, { id: docId, document_number });

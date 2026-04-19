@@ -5,6 +5,7 @@ const db = require('../config/db');
 const auth = require('../middleware/auth');
 const roles = require('../middleware/roles');
 const emailService = require('../services/emailService');
+const { getOwnershipFilter } = require('../middleware/ownership');
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
@@ -79,6 +80,72 @@ router.get('/documents/:id', auth, async (req, res, next) => {
       [req.params.id]
     );
     res.json(result.rows);
+  } catch (err) { next(err); }
+});
+
+router.post('/bulk', auth, async (req, res, next) => {
+  try {
+    const { customerIds, subject, body } = req.body;
+    if (!customerIds || !Array.isArray(customerIds) || customerIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'No customers selected' });
+    }
+
+    const placeholders = customerIds.map((_, i) => `$${i + 1}`).join(',');
+    const params = [...customerIds];
+    const ownFilter = getOwnershipFilter(req.user);
+    let query = `SELECT id, company_name, email FROM customers WHERE id IN (${placeholders}) AND email IS NOT NULL AND email != ''`;
+    
+    if (ownFilter.sql) {
+      params.push(ownFilter.param);
+      query += ` AND ${ownFilter.sql}${params.length}`;
+    }
+
+    const custRes = await db.query(query, params);
+    const customers = custRes.rows;
+
+    if (customers.length === 0) {
+      return res.status(400).json({ success: false, error: 'No valid customers found with emails' });
+    }
+
+    let sentCount = 0;
+    let failedCount = 0;
+    const errors = [];
+
+    const sendPromises = customers.map(async (c) => {
+      const personalizedSubject = (subject || '').replace(/\{\{company\}\}/g, c.company_name);
+      
+      // Basic formatting to convert newlines to <br/> if not already HTML
+      let htmlBody = body || '';
+      if (!htmlBody.includes('<p>') && !htmlBody.includes('<br>')) {
+        htmlBody = htmlBody.replace(/\n/g, '<br/>');
+      }
+      const personalizedBody = htmlBody.replace(/\{\{company\}\}/g, c.company_name);
+
+      const result = await emailService.sendEmail({
+        to: c.email,
+        subject: personalizedSubject,
+        html: personalizedBody,
+        text: (body || '').replace(/\{\{company\}\}/g, c.company_name),
+        meta: { userId: req.user.id, category: 'bulk' }
+      });
+      
+      if (result.success) {
+        sentCount++;
+      } else {
+        failedCount++;
+        errors.push({ company: c.company_name, error: result.error });
+      }
+    });
+
+    await Promise.all(sendPromises);
+
+    res.json({
+      success: true,
+      sent: sentCount,
+      failed: failedCount,
+      errors
+    });
+
   } catch (err) { next(err); }
 });
 

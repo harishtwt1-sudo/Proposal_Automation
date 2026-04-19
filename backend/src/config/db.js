@@ -3,7 +3,7 @@ const crypto = require('crypto');
 
 let db;
 
-if (process.env.DATABASE_URL) {
+if (process.env.DATABASE_URL && process.env.NODE_ENV === 'production') {
   // Use PostgreSQL for production in cloud
   const { Pool } = require('pg');
   const pool = new Pool({
@@ -71,7 +71,7 @@ if (process.env.DATABASE_URL) {
     sql = sql.replace(/ILIKE/gi, 'LIKE');
     sql = sql.replace(/::text/gi, '');
     sql = sql.replace(/INTERVAL\s+'(\d+)\s+days'/gi, "'$1 days'");
-    sql = sql.replace(/date\('now'\)\s*\+\s*'(\d+)\s+days'/gi, "date('now', '+$1 days')");
+    sql = sql.replace(/\(?date\('now'\)\)?\s*\+\s*'(\d+)\s+days'/gi, "date('now', '+$1 days')");
 
     // Now convert $N params → ? while preserving value order
     // Find all $N references in order of appearance

@@ -11,7 +11,7 @@ export default function EmailHistory({ documentId, refreshKey }) {
       setLoading(true);
       try {
         const token = localStorage.getItem('token');
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/email/documents/${documentId}`, {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/email/documents/${documentId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json();

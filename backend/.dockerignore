@@ -1,0 +1,12 @@
+node_modules
+npm-debug.log*
+.env
+.git
+.gitignore
+Dockerfile
+error.log
+migrate_output.txt
+touchworld.db-wal
+touchworld.db-shm
+uploads/*
+!uploads/.gitkeep

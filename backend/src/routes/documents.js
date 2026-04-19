@@ -8,6 +8,7 @@ const { calcLineTotal, calcVat, calcDocumentTotals } = require('../utils/calcula
 const pdfService = require('../services/pdfService');
 const emailService = require('../services/emailService');
 const { approvalRequestEmail } = require('../services/emailTemplates');
+const { getOwnershipFilter } = require('../middleware/ownership');
 
 async function notifyApprovers({ documentId, documentNumber, preparedBy, grandTotal }) {
   try {
@@ -45,6 +46,12 @@ router.get('/', auth, async (req, res, next) => {
       idx++;
     }
 
+    const ownFilter = getOwnershipFilter(req.user, 'd');
+    if (ownFilter.sql) {
+      where.push(`${ownFilter.sql}${idx++}`);
+      params.push(ownFilter.param);
+    }
+
     const whereClause = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
     const query = `
@@ -76,7 +83,9 @@ router.get('/', auth, async (req, res, next) => {
 // GET /api/v1/documents/:id
 router.get('/:id', auth, async (req, res, next) => {
   try {
-    const doc = await db.query(`
+    const ownFilter = getOwnershipFilter(req.user, 'd');
+    const params = [req.params.id];
+    let query = `
       SELECT d.*, c.company_name, c.contact_person, c.email as customer_email,
              c.mobile as customer_mobile, c.address as customer_address, c.emirate,
              c.country, c.vat_trn, c.office_phone as customer_office_phone,
@@ -86,7 +95,14 @@ router.get('/:id', auth, async (req, res, next) => {
       LEFT JOIN users u ON d.salesperson_id = u.id
       LEFT JOIN templates t ON d.template_id = t.id
       WHERE d.id = $1
-    `, [req.params.id]);
+    `;
+    
+    if (ownFilter.sql) {
+      params.push(ownFilter.param);
+      query += ` AND ${ownFilter.sql}2`;
+    }
+
+    const doc = await db.query(query, params);
 
     if (doc.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
 
@@ -169,6 +185,12 @@ router.post('/', auth, documentValidator, validate, async (req, res, next) => {
 // PUT /api/v1/documents/:id
 router.put('/:id', auth, async (req, res, next) => {
   try {
+    const ownFilter = getOwnershipFilter(req.user);
+    if (ownFilter.sql) {
+      const checkRes = await db.query(`SELECT id FROM documents WHERE id = $1 AND ${ownFilter.sql}2`, [req.params.id, ownFilter.param]);
+      if (checkRes.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
+    }
+
     const {
       customer_id, template_id, prepared_by, reference_number,
       document_date, validity_date, terms, payment_terms, sections, notes, items
@@ -256,7 +278,15 @@ router.post('/:id/generate-pdf', auth, async (req, res, next) => {
     const { htmlBody } = req.body;
     if (!htmlBody) return res.status(400).json({ error: 'htmlBody is required. Provide the full HTML string to render.' });
 
-    const doc = await db.query('SELECT * FROM documents WHERE id = $1', [req.params.id]);
+    const ownFilter = getOwnershipFilter(req.user);
+    const params = [req.params.id];
+    let query = 'SELECT * FROM documents WHERE id = $1';
+    if (ownFilter.sql) {
+      params.push(ownFilter.param);
+      query += ` AND ${ownFilter.sql}2`;
+    }
+
+    const doc = await db.query(query, params);
     if (doc.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
 
     const pdfUrl = await pdfService.generatePdfFromHtml(htmlBody, doc.rows[0]);
@@ -267,6 +297,12 @@ router.post('/:id/generate-pdf', auth, async (req, res, next) => {
 // POST /api/v1/documents/:id/send
 router.post('/:id/send', auth, async (req, res, next) => {
   try {
+    const ownFilter = getOwnershipFilter(req.user);
+    if (ownFilter.sql) {
+      const checkRes = await db.query(`SELECT id FROM documents WHERE id = $1 AND ${ownFilter.sql}2`, [req.params.id, ownFilter.param]);
+      if (checkRes.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
+    }
+
     await db.query("UPDATE documents SET status = 'sent', updated_at = NOW() WHERE id = $1", [req.params.id]);
     res.json({ message: 'Document marked as sent' });
   } catch (err) { next(err); }
@@ -275,7 +311,15 @@ router.post('/:id/send', auth, async (req, res, next) => {
 // POST /api/v1/documents/:id/renew
 router.post('/:id/renew', auth, async (req, res, next) => {
   try {
-    const src = await db.query('SELECT * FROM documents WHERE id = $1', [req.params.id]);
+    const ownFilter = getOwnershipFilter(req.user);
+    const params = [req.params.id];
+    let query = 'SELECT * FROM documents WHERE id = $1';
+    if (ownFilter.sql) {
+      params.push(ownFilter.param);
+      query += ` AND ${ownFilter.sql}2`;
+    }
+
+    const src = await db.query(query, params);
     if (src.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
     const d = src.rows[0];
 
@@ -318,6 +362,12 @@ router.post('/:id/renew', auth, async (req, res, next) => {
 // DELETE /api/v1/documents/:id
 router.delete('/:id', auth, async (req, res, next) => {
   try {
+    const ownFilter = getOwnershipFilter(req.user);
+    if (ownFilter.sql) {
+      const checkRes = await db.query(`SELECT id FROM documents WHERE id = $1 AND ${ownFilter.sql}2`, [req.params.id, ownFilter.param]);
+      if (checkRes.rows.length === 0) return res.status(404).json({ error: 'Document not found' });
+    }
+
     await db.query('DELETE FROM document_items WHERE document_id = $1', [req.params.id]);
     await db.query('DELETE FROM documents WHERE id = $1', [req.params.id]);
     res.json({ message: 'Document deleted' });
